@@ -44,6 +44,7 @@
 #include <xrpl/json/json_value.h>
 #include <xrpl/ledger/ApplyView.h>
 #include <xrpl/ledger/OpenView.h>
+#include <xrpl/ledger/entries/AccountRootEntry.h>
 #include <xrpl/protocol/AccountID.h>
 #include <xrpl/protocol/Asset.h>
 #include <xrpl/protocol/Feature.h>
@@ -89,7 +90,7 @@ static void
 adjustAccountXRPBalance(jtx::Env& env, jtx::Account const& account, STAmount const& balanceTo)
 {
     using namespace test::jtx;
-    XRPL_ASSERT(isXRP(balanceTo), "adjustAccountXRPBalance: balanceTo must be XRP");
+    XRPL_ASSERT(isXRP(balanceTo), "xrpl::test::adjustAccountXRPBalance : balanceTo must be XRP");
     auto const currentBalance = env.balance(account);
     if (currentBalance == balanceTo)
         return;
@@ -4468,7 +4469,7 @@ public:
         // restore the owner's OwnerCount to the legacy weight.
         env.app().getOpenLedger().modify([&](OpenView& view, beast::Journal) -> bool {
             auto const signerList = std::make_shared<SLE>(*view.read(signerListKeylet));
-            auto const account = std::make_shared<SLE>(*view.read(keylet::account(alice.id())));
+            auto const account = std::make_shared<SLE>(*AccountRootEntryR(alice.id(), view));
             signerList->clearFlag(lsfOneOwnerCount);
             account->setFieldU32(sfOwnerCount, legacyWeight);
             view.rawReplace(signerList);
@@ -4902,9 +4903,8 @@ public:
             BEAST_EXPECT(sponsorObj);
 
             // AccountDelete
-            auto const requiredFee = drops(env.current()->fees().increment);
-            env(acctdelete(alice, bob), Fee(requiredFee), Ter(tecHAS_OBLIGATIONS));
-            env(acctdelete(sponsor, bob), Fee(requiredFee), Ter(tecHAS_OBLIGATIONS));
+            env(acctdelete(alice, bob), Ter(tecHAS_OBLIGATIONS));
+            env(acctdelete(sponsor, bob), Ter(tecHAS_OBLIGATIONS));
         }
 
         {
@@ -4921,8 +4921,7 @@ public:
             incLgrSeqForAccDel(env, alice);
 
             // AccountDelete: destination = non-sponsor
-            auto const requiredFee = drops(env.current()->fees().increment);
-            env(acctdelete(alice, bob), Fee(requiredFee), Ter(tecNO_SPONSOR_PERMISSION));
+            env(acctdelete(alice, bob), Ter(tecNO_SPONSOR_PERMISSION));
 
             // The failed delete must leave the account sponsored by the original sponsor.
             auto const aliceSle = env.le(keylet::account(alice));
@@ -4936,7 +4935,7 @@ public:
             incLgrSeqForAccDel(env, alice);
 
             // AccountDelete: destination = sponsor
-            env(acctdelete(alice, sponsor), Fee(requiredFee), Ter(tesSUCCESS));
+            env(acctdelete(alice, sponsor), Ter(tesSUCCESS));
 
             auto const sponsorSle2 = env.le(keylet::account(sponsor));
             BEAST_EXPECT(!sponsorSle2->isFieldPresent(sfSponsoringAccountCount));
@@ -4973,8 +4972,7 @@ public:
             incLgrSeqForAccDel(env, sponsor);
 
             // AccountDelete should fail
-            auto const requiredFee = drops(env.current()->fees().increment);
-            env(acctdelete(sponsor, bob), Fee(requiredFee), Ter(tecHAS_OBLIGATIONS));
+            env(acctdelete(sponsor, bob), Ter(tecHAS_OBLIGATIONS));
             // The failed delete must not decrement the outstanding sponsored-object count.
             auto const sponsorSleAfter = env.le(keylet::account(sponsor));
             BEAST_EXPECT(sponsorSleAfter->isFieldPresent(sfSponsoringOwnerCount));
@@ -5002,8 +5000,7 @@ public:
             incLgrSeqForAccDel(env, sponsor);
 
             // AccountDelete should fail
-            auto const requiredFee = drops(env.current()->fees().increment);
-            env(acctdelete(sponsor, bob), Fee(requiredFee), Ter(tecHAS_OBLIGATIONS));
+            env(acctdelete(sponsor, bob), Ter(tecHAS_OBLIGATIONS));
             // The failed delete must not decrement the outstanding sponsored-account count.
             auto const sponsorSleAfter = env.le(keylet::account(sponsor));
             BEAST_EXPECT(sponsorSleAfter->isFieldPresent(sfSponsoringAccountCount));
@@ -5034,8 +5031,7 @@ public:
 
             // AccountDelete should succeed
             {
-                auto const requiredFee = drops(env.current()->fees().increment);
-                env(acctdelete(alice, bob), Fee(requiredFee), Ter(tesSUCCESS));
+                env(acctdelete(alice, bob), Ter(tesSUCCESS));
                 BEAST_EXPECT(!env.le(keylet::account(alice)));
                 auto const sponsorSle = env.le(keylet::account(sponsor));
                 BEAST_EXPECT(sponsorSle->at(sfSponsoringOwnerCount) == 0);

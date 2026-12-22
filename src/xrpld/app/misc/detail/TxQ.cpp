@@ -18,6 +18,7 @@
 #include <xrpl/ledger/ApplyViewImpl.h>
 #include <xrpl/ledger/OpenView.h>
 #include <xrpl/ledger/ReadView.h>
+#include <xrpl/ledger/entries/AccountRootEntry.h>
 #include <xrpl/ledger/helpers/SponsorHelpers.h>
 #include <xrpl/protocol/AccountID.h>
 #include <xrpl/protocol/Indexes.h>
@@ -224,7 +225,7 @@ class TxQApplyImpl
 
     AccountID const accID_;
     Keylet const accKey_;
-    SLE::const_pointer accSle_;
+    SLE::ConstPointer accSle_;
     SeqProxy accSeq_ = SeqProxy(SeqProxy::Type::Seq, 0);
 
     uint256 const txID_;
@@ -554,8 +555,8 @@ TxQApplyImpl::calcSpendAndFee() const
 
     if (!prevTxs_)
     {
-        UNREACHABLE("xrpl::TxQApplyImpl::calcSpendAndFee !prevTxs_");  // LCOV_EXCL_LINE
-        return {potentialSpend, totalFee};                             // LCOV_EXCL_LINE
+        UNREACHABLE("xrpl::TxQApplyImpl::calcSpendAndFee : !prevTxs_");  // LCOV_EXCL_LINE
+        return {potentialSpend, totalFee};                               // LCOV_EXCL_LINE
     }
 
     for (auto iter = prevTxs_->first, end = prevTxs_->second; iter != end; ++iter)
@@ -617,8 +618,8 @@ TxQApplyImpl::processAccountTxs()
     // transaction, if one does.
     if (!prevTxs_)
     {
-        UNREACHABLE("xrpl::TxQApplyImpl::processAccountTxs !prevTxs_");  // LCOV_EXCL_LINE
-        return ApplyResult{tefINTERNAL, false};                          // LCOV_EXCL_LINE
+        UNREACHABLE("xrpl::TxQApplyImpl::processAccountTxs : !prevTxs_");  // LCOV_EXCL_LINE
+        return ApplyResult{tefINTERNAL, false};                            // LCOV_EXCL_LINE
     }
     TxQ::TxQAccount const& txQAcct = byAccountIter_->second;
     if (auto const err = checkFrontTx(txQAcct.getPrevTx(txSeq_), prevTxs_->second); err.has_value())
@@ -689,7 +690,7 @@ TxQApplyImpl::processAccountTxs()
     // Create the test view from the current view.
     multiTxn_.emplace(view_, flags_);
 
-    auto const sleBump = multiTxn_->applyView.peek(accKey_);
+    auto sleBump = AccountRootEntryW(accKey_, multiTxn_->applyView);
     if (!sleBump)
         return ApplyResult{tefINTERNAL, false};
 
@@ -2056,7 +2057,7 @@ TxQ::tryDirectApply(
     beast::Journal j)
 {
     auto const account = (*tx)[sfAccount];
-    auto const sleAccount = view.read(keylet::account(account));
+    auto const sleAccount = AccountRootEntryR(account, view);
 
     // Don't attempt to direct apply if the account is not in the ledger.
     if (!sleAccount)
@@ -2183,10 +2184,10 @@ TxQ::getTxRequiredFeeAndSeq(OpenView const& view, std::shared_ptr<STTx const> co
     auto const baseFee = *maybeBaseFee;
     auto const fee = FeeMetrics::scaleFeeLevel(snapshot, view);
 
-    auto const sle = view.read(keylet::account(account));
+    auto const sle = AccountRootEntryR(account, view);
 
     std::uint32_t const accountSeq = sle ? (*sle)[sfSequence] : 0;
-    std::uint32_t const availableSeq = nextQueuableSeqImpl(sle, lock).value();
+    std::uint32_t const availableSeq = nextQueuableSeqImpl(sle.rawSle(), lock).value();
     return FeeAndSeq{
         .fee = mulDiv(fee, baseFee, kBaseLevel)
                    .value_or(XRPAmount(std::numeric_limits<std::int64_t>::max())),

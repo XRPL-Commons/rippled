@@ -35,6 +35,7 @@
 #include <xrpl/json/json_value.h>
 #include <xrpl/json/to_string.h>
 #include <xrpl/ledger/OpenView.h>
+#include <xrpl/ledger/entries/AccountRootEntry.h>
 #include <xrpl/protocol/ApiVersion.h>
 #include <xrpl/protocol/ErrorCodes.h>
 #include <xrpl/protocol/Feature.h>
@@ -461,7 +462,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         // here and the end of the test all the effort will be lost.
         env.app().getOpenLedger().modify([&alice](OpenView& view, beast::Journal j) {
             // Get the account root we want to hijack.
-            auto const sle = view.read(keylet::account(alice.id()));
+            auto const sle = AccountRootEntryR(alice.id(), view);
             if (!sle)
                 return false;  // This would be really surprising!
 
@@ -4551,8 +4552,8 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         // At the moment issuer and minter cannot delete themselves.
         //  o issuer has an issued NFT in the ledger.
         //  o minter owns an NFT.
-        env(acctdelete(issuer, daria), Fee(XRP(50)), Ter(tecHAS_OBLIGATIONS));
-        env(acctdelete(minter, daria), Fee(XRP(50)), Ter(tecHAS_OBLIGATIONS));
+        env(acctdelete(issuer, daria), Ter(tecHAS_OBLIGATIONS));
+        env(acctdelete(minter, daria), Ter(tecHAS_OBLIGATIONS));
         env.close();
 
         // Let enough ledgers pass so the account delete transactions are
@@ -4571,7 +4572,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
 
         // It should be possible for becky to delete herself, even though
         // becky has an active NFT offer.
-        env(acctdelete(becky, daria), Fee(XRP(50)));
+        env(acctdelete(becky, daria));
         env.close();
 
         // minter accepts carla's offer.
@@ -4580,14 +4581,14 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
 
         // Now it should be possible for minter to delete themselves since
         // they no longer own an NFT.
-        env(acctdelete(minter, daria), Fee(XRP(50)));
+        env(acctdelete(minter, daria));
         env.close();
 
         // 1. issuer cannot delete themselves because they issued an NFT that
         //    is still in the ledger.
         // 2. carla owns an NFT, so she cannot delete herself.
-        env(acctdelete(issuer, daria), Fee(XRP(50)), Ter(tecHAS_OBLIGATIONS));
-        env(acctdelete(carla, daria), Fee(XRP(50)), Ter(tecHAS_OBLIGATIONS));
+        env(acctdelete(issuer, daria), Ter(tecHAS_OBLIGATIONS));
+        env(acctdelete(carla, daria), Ter(tecHAS_OBLIGATIONS));
         env.close();
 
         // Let enough ledgers pass so the account delete transactions are
@@ -4600,8 +4601,8 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         env(token::burn(carla, nftId));
         env.close();
 
-        env(acctdelete(issuer, daria), Fee(XRP(50)));
-        env(acctdelete(carla, daria), Fee(XRP(50)));
+        env(acctdelete(issuer, daria));
+        env(acctdelete(carla, daria));
         env.close();
     }
 
@@ -5923,8 +5924,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
 
             // alice's account is deleted
             Keylet const aliceAcctKey{keylet::account(alice.id())};
-            auto const acctDelFee{drops(env.current()->fees().increment)};
-            env(acctdelete(alice, becky), Fee(acctDelFee));
+            env(acctdelete(alice, becky));
             env.close();
 
             // alice's account root is gone from the most recently
@@ -5994,8 +5994,6 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
             BEAST_EXPECT(env.closed()->exists(aliceAcctKey));
             BEAST_EXPECT(env.current()->exists(aliceAcctKey));
 
-            auto const acctDelFee{drops(env.current()->fees().increment)};
-
             // alice tries to delete her account, but is unsuccessful.
             // Due to authorized minting, alice's account sequence does not
             // advance while minter mints NFTokens for her.
@@ -6003,7 +6001,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
             // MintedNFTokens + 256> enabled by this amendment will enforce
             // alice to wait for more ledgers to close before she can
             // delete her account, to prevent duplicate NFTokenIDs
-            env(acctdelete(alice, becky), Fee(acctDelFee), Ter(tecTOO_SOON));
+            env(acctdelete(alice, becky), Ter(tecTOO_SOON));
             env.close();
 
             // alice's account is still present
@@ -6015,7 +6013,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
             incLgrSeqForFixNftRemint(env, alice);
 
             // alice's account is deleted
-            env(acctdelete(alice, becky), Fee(acctDelFee));
+            env(acctdelete(alice, becky));
             env.close();
 
             // alice's account root is gone from the most recently
@@ -6093,14 +6091,12 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
             BEAST_EXPECT(env.closed()->exists(aliceAcctKey));
             BEAST_EXPECT(env.current()->exists(aliceAcctKey));
 
-            auto const acctDelFee{drops(env.current()->fees().increment)};
-
             // alice tries to delete her account, but is unsuccessful.
             // The new account deletion restriction <FirstNFTokenSequence +
             // MintedNFTokens + 256> enabled by this amendment will enforce
             // alice to wait for more ledgers to close before she can
             // delete her account, to prevent duplicate NFTokenIDs
-            env(acctdelete(alice, becky), Fee(acctDelFee), Ter(tecTOO_SOON));
+            env(acctdelete(alice, becky), Ter(tecTOO_SOON));
             env.close();
 
             // alice's account is still present
@@ -6112,7 +6108,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
             incLgrSeqForFixNftRemint(env, alice);
 
             // alice's account is deleted
-            env(acctdelete(alice, becky), Fee(acctDelFee));
+            env(acctdelete(alice, becky));
             env.close();
 
             // alice's account root is gone from the most recently
@@ -6200,8 +6196,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         // MintedNFTokens + 256> enabled by this amendment will enforce
         // alice to wait for more ledgers to close before she can delete her
         // account, to prevent duplicate NFTokenIDs
-        auto const acctDelFee{drops(env.current()->fees().increment)};
-        env(acctdelete(alice, becky), Fee(acctDelFee), Ter(tecTOO_SOON));
+        env(acctdelete(alice, becky), Ter(tecTOO_SOON));
         env.close();
 
         // alice's account is still present
@@ -6213,7 +6208,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         incLgrSeqForFixNftRemint(env, alice);
 
         // alice's account is deleted
-        env(acctdelete(alice, becky), Fee(acctDelFee));
+        env(acctdelete(alice, becky));
         env.close();
 
         // alice's account root is gone from the most recently
@@ -7071,7 +7066,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         IOU const gwAUD(gw["AUD"]);
 
         // This test case covers issue...
-        // https://github.com/XRPLF/rippled/issues/4925
+        // https://github.com/XRPLF/xrpld/issues/4925
         //
         // For an NFToken with a transfer fee, the issuer must be able to
         // accept the transfer fee or else a transfer should fail.  If the
@@ -7235,7 +7230,7 @@ class NFTokenBaseUtil_test : public beast::unit_test::Suite
         IOU const isISU(issuer["ISU"]);
 
         // This test case covers issue...
-        // https://github.com/XRPLF/rippled/issues/4941
+        // https://github.com/XRPLF/xrpld/issues/4941
         //
         // If an NFToken has a transfer fee then, when an offer is accepted,
         // a portion of the sale price goes to the issuer.
@@ -7805,6 +7800,7 @@ public:
     run() override
     {
         testWithFeats(allFeatures_ - featureNFTokenMintOffer - featureDynamicNFT - fixCleanup3_1_3);
+        testCreateOfferExpiration(allFeatures_ - fixCleanup3_6_0);
     }
 };
 

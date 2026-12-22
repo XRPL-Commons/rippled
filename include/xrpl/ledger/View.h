@@ -5,6 +5,7 @@
 #include <xrpl/beast/utility/Journal.h>
 #include <xrpl/ledger/ApplyView.h>
 #include <xrpl/ledger/ReadView.h>
+#include <xrpl/ledger/entries/AccountRootEntry.h>
 #include <xrpl/protocol/AccountID.h>
 #include <xrpl/protocol/Asset.h>
 #include <xrpl/protocol/Issue.h>
@@ -150,7 +151,7 @@ checkLPTokenAuthorization(
 getEnabledAmendments(ReadView const& view);
 
 // Return a map of amendments that have achieved majority
-using MajorityAmendmentsT = std::map<UInt256, NetClock::time_point>;
+using MajorityAmendmentsT = std::map<UInt256, NetClock::TimePoint>;
 [[nodiscard]] MajorityAmendmentsT
 getMajorityAmendments(ReadView const& view);
 
@@ -217,7 +218,7 @@ areCompatible(
 dirLink(
     ApplyView& view,
     AccountID const& owner,
-    SLE::pointer const& object,
+    SLE::Pointer const& object,
     SF_UINT64 const& node = sfOwnerNode);
 
 /**
@@ -243,7 +244,7 @@ canWithdraw(
     ReadView const& view,
     AccountID const& from,
     AccountID const& to,
-    SLE::ConstRef toSle,
+    AccountRootEntryR const& toSle,
     STAmount const& amount,
     bool hasDestinationTag,
     std::optional<std::vector<UInt256>> const& credentialIDs = std::nullopt);
@@ -321,7 +322,7 @@ doWithdraw(
  * is always tesSUCCESS if the entry should be skipped.
  */
 using EntryDeleter =
-    std::function<std::pair<TER, SkipEntry>(LedgerEntryType, UInt256 const&, SLE::pointer&)>;
+    std::function<std::pair<TER, SkipEntry>(LedgerEntryType, UInt256 const&, SLE::Pointer&)>;
 /**
  * Cleanup owner directory entries on account delete.
  * Used for a regular and AMM accounts deletion. The caller
@@ -346,6 +347,6 @@ cleanupOnAccountDelete(
  * @return true if \a now refers to a time strictly after \a mark, else false.
  */
 bool
-after(NetClock::time_point now, std::uint32_t mark);
+after(NetClock::TimePoint now, std::uint32_t mark);
 
 }  // namespace xrpl
